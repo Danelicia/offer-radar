@@ -83,6 +83,23 @@ def _extract_ad_nodes(obj: Any, out: list[dict[str, Any]]) -> None:
             _extract_ad_nodes(item, out)
 
 
+def _first_image_url(snap: dict[str, Any], cards: list[Any]) -> str:
+    for im in (snap.get("images") or []):
+        if isinstance(im, dict):
+            u = im.get("original_image_url") or im.get("resized_image_url")
+            if u:
+                return str(u)
+    for v in (snap.get("videos") or []):
+        if isinstance(v, dict) and v.get("video_preview_image_url"):
+            return str(v["video_preview_image_url"])
+    for c in cards:
+        if isinstance(c, dict):
+            u = c.get("original_image_url") or c.get("resized_image_url") or c.get("video_preview_image_url")
+            if u:
+                return str(u)
+    return ""
+
+
 def _normalize_node(node: dict[str, Any]) -> dict[str, Any] | None:
     snap = node.get("snapshot") or {}
     if not isinstance(snap, dict):
@@ -153,6 +170,8 @@ def _normalize_node(node: dict[str, Any]) -> dict[str, Any] | None:
         "is_image": is_image,
         "page_like_count": page_likes,
         "page_categories": page_cats,
+        "profile_pic_url": str(snap.get("page_profile_picture_url") or ""),
+        "creative_img_url": _first_image_url(snap, cards),
     }
 
 
@@ -374,6 +393,8 @@ class MetaAdLibraryCollector:
             "sales_page_url": primary_lp,
             "sample_headline": best_ad.get("title") or "",
             "sample_copy": (best_ad.get("body") or "")[:500],
+            "profile_pic_url": next((a.get("profile_pic_url") for a in ads if a.get("profile_pic_url")), ""),
+            "creative_img_url": best_ad.get("creative_img_url") or next((a.get("creative_img_url") for a in ads if a.get("creative_img_url")), ""),
             "page_like_count": page_likes,
             "has_real_expert_face": has_expert,
             "ad_archive_ids": [a["ad_archive_id"] for a in ads],

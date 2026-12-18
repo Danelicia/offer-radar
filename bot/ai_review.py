@@ -55,6 +55,9 @@ Responda SOMENTE um JSON com as chaves:
   "confianca": "alta"|"media"|"baixa",
   "nicho": "rótulo curto do nicho real do produto",
   "motivo": "uma frase curta em português".
+Se vierem imagens: a 1ª é a foto de perfil da página e a 2ª, um criativo do anúncio. Diga se aparece o ROSTO de uma pessoa real
+(foto de gente, não logo/ilustração/mascote) posicionada como autoridade/vendedor. Inclua a chave "rosto_visivel": true|false|null e
+"tipo_imagem": "pessoa real"|"logo"|"ilustracao"|"produto"|"outro".
 Dados da oferta:
 """
 
@@ -76,6 +79,21 @@ def _call(key: str, model: str, body: dict) -> requests.Response:
     )
 
 
+def _fetch_image(url: str) -> dict[str, Any] | None:
+    """Baixa uma imagem pública pequena e devolve no formato inline_data do Gemini (ou None)."""
+    if not url or not url.startswith("https://"):
+        return None
+    try:
+        r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+        ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if r.status_code != 200 or not ctype.startswith("image/") or len(r.content) > 2_500_000:
+            return None
+        import base64
+        return {"inline_data": {"mime_type": ctype, "data": base64.b64encode(r.content).decode()}}
+    except Exception:
+        return None
+
+
 def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     """info: dados da oferta. Tenta modelos estáveis em ordem; 404/429 descarta o modelo e tenta o próximo."""
     global _calls_this_run
@@ -83,8 +101,14 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     if not key or _calls_this_run >= MAX_CALLS_PER_RUN:
         return None
     _calls_this_run += 1
+    parts: list[dict[str, Any]] = [{"text": PROMPT + json.dumps({k: v for k, v in info.items() if not k.endswith("_url")}, ensure_ascii=False)[:6000]}]
+    for k in ("profile_pic_url", "creative_img_url"):
+        img = _fetch_image(str(info.get(k) or ""))
+        if img:
+            parts.append(img)
+    logger.info("Gemini: %d imagem(ns) enviada(s)", len(parts) - 1)
     body = {
-        "contents": [{"parts": [{"text": PROMPT + json.dumps(info, ensure_ascii=False)[:6000]}]}],
+        "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 2048},
     }
     try:

@@ -174,7 +174,7 @@ class OfferRadarWorker:
 
         # Segunda opinião da IA (Gemini grátis) só quando a oferta já parece boa e ainda não foi revisada.
         ai_note = ""
-        already = bool(existing and "[IA]" in (existing.risks_note or ""))
+        already = bool(existing and "rosto_visivel" in (existing.risks_note or ""))
         if ai_review.is_enabled() and not already and category != "Descartada" and score_total >= ai_review.MIN_SCORE_FOR_AI:
             rev = ai_review.review_offer({
                 "anunciante": adv_name,
@@ -184,9 +184,11 @@ class OfferRadarWorker:
                 "texto_anuncio": audit.get("sample_copy"),
                 "nicho_do_sistema": niche_label,
                 "nota": score_total,
+                "profile_pic_url": audit.get("profile_pic_url"),
+                "creative_img_url": audit.get("creative_img_url"),
             })
             if rev:
-                ai_note = f"[IA] expert_real={rev.get('expert_real')} ({rev.get('confianca')}); nicho: {rev.get('nicho')}; {rev.get('motivo')}"
+                ai_note = f"[IA] expert_real={rev.get('expert_real')} ({rev.get('confianca')}); rosto_visivel={rev.get('rosto_visivel')} ({rev.get('tipo_imagem')}); nicho: {rev.get('nicho')}; {rev.get('motivo')}"
                 # A IA só vê texto (sem o rosto): fica como anotação, não muda nota nem descarta.
 
         now = iso_now()
