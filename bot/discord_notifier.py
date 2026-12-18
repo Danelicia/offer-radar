@@ -14,6 +14,33 @@ from bot.db import OfferRow, OfferSnapshotRow
 logger = logging.getLogger("offer_radar.discord")
 OUTBOX_LOG = BASE_DIR / "data" / "discord_outbox.jsonl"
 
+# Palavras que, achadas no texto da oferta, geram a hashtag de nicho (para buscar no Discord).
+TAG_RULES: list[tuple[str, tuple[str, ...]]] = [
+    ("#rendaextra", ("renda extra", "revenda", "revender", "plr", "ganhar dinheiro")),
+    ("#dinamicas", ("dinâmica", "dinamica")),
+    ("#moldes", ("molde", "gabarito", "vetor", "corte laser")),
+    ("#pdfs", ("pdf", "apostila", "ebook", "e-book", "planilha", "pack", "kit")),
+    ("#atividades", ("atividade", "pedag", "professor", "escolar", "bncc", "alfabetiza")),
+    ("#receitas", ("receita", "sorvete", "confeitaria", "bolo", "doce", "marmita", "culin")),
+    ("#artesanato", ("croch", "amigurumi", "bordado", "artesanato", "sabonete", "vela", "costura")),
+    ("#nr_seguranca", ("nr 35", "nr-35", "nr35", "brigada", "cipa", "segurança do trabalho", "bombeiro", "primeiros socorros")),
+    ("#concursos", ("concurso", "enem", "ibge", "prova", "resumo")),
+    ("#religiao", ("bíblic", "biblic", "devocional", "catequese", "pregação", "célula", "igreja")),
+    ("#pets", ("adestramento", "cães", "caes", "pet")),
+    ("#saude_beleza", ("cílios", "cilios", "unha", "estética", "estetica", "maquiagem", "treino", "emagrec")),
+    ("#musica", ("cifra", "partitura", "violão", "violao", "vocal", "canto")),
+]
+
+
+def niche_tags(offer: OfferRow) -> str:
+    """Hashtags de nicho para busca no Discord, ex.: '#rendaextra #pdfs'."""
+    blob = " ".join(
+        str(x or "") for x in (offer.discovered_keyword, offer.offer_name, offer.niche, offer.sample_headline)
+    ).lower()
+    tags = [t for t, words in TAG_RULES if any(w in blob for w in words)]
+    return " ".join(tags[:4]) if tags else "#lowticket"
+
+
 
 def _clip(text: str | None, limit: int = 1000) -> str:
     s = (text or "-").strip()
@@ -154,7 +181,9 @@ class DiscordNotifier:
             ],
             "footer": {"text": f"Offer Radar 24/7 • Recanto Seletto • {iso_now()}"},
         }
-        payload = {"username": "Offer Radar 24/7", "embeds": [embed]}
+        tags = niche_tags(offer)
+        embed["description"] = _clip(f"🏷️ {tags}\n" + embed["description"], 3900)
+        payload = {"username": "Offer Radar 24/7", "content": tags, "embeds": [embed]}
         return self._post_payload("encontradas", payload)
 
     def send_oferta_validada(self, offer: OfferRow, snapshots: list[OfferSnapshotRow]) -> bool:
@@ -237,7 +266,9 @@ class DiscordNotifier:
             ],
             "footer": {"text": f"Offer Radar 24/7 • #ofertas-validadas • {iso_now()}"},
         }
-        payload = {"username": "Offer Radar 24/7", "embeds": [embed]}
+        tags = niche_tags(offer)
+        embed["description"] = _clip(f"🏷️ {tags}\n" + embed["description"], 3900)
+        payload = {"username": "Offer Radar 24/7", "content": tags, "embeds": [embed]}
         return self._post_payload("validadas", payload)
 
     def send_daily_digest(self, top_offers: list[OfferRow], stats: dict[str, Any]) -> bool:
