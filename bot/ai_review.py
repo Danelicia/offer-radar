@@ -63,9 +63,22 @@ def is_enabled() -> bool:
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
+CANDIDATES = [MODEL, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"]
+_bad_models: set[str] = set()
+
+
+def _call(key: str, model: str, body: dict) -> requests.Response:
+    return requests.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        json=body,
+        timeout=25,
+    )
+
+
 def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
-    """info: advertiser_name, page_like_count, sample_headline, sample_copy, page_title, niche_guess, score."""
-    global _calls_this_run, _model_cache
+    """info: dados da oferta. Tenta modelos estáveis em ordem; 404/429 descarta o modelo e tenta o próximo."""
+    global _calls_this_run
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key or _calls_this_run >= MAX_CALLS_PER_RUN:
         return None
@@ -75,29 +88,23 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
     try:
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{_model_cache or MODEL}:generateContent",
-            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-            json=body,
-            timeout=25,
-        )
-        if r.status_code == 404:
-            alt = _model_cache or _discover_model(key)
-            if alt and alt != MODEL:
-                _model_cache = alt
-                logger.info("Gemini: usando o modelo %s", alt)
-                r = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{alt}:generateContent",
-                    headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                    json=body,
-                    timeout=25,
-                )
-        if r.status_code != 200:
-            logger.warning("Gemini HTTP %s (seguindo só com as regras)", r.status_code)
-            return None
-        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        data = json.loads(text)
-        return data if isinstance(data, dict) else None
+        for model in CANDIDATES:
+            if model in _bad_models:
+                continue
+            r = _call(key, model, body)
+            if r.status_code in (404, 429, 400):
+                logger.warning("Gemini %s -> HTTP %s; tentando outro modelo", model, r.status_code)
+                _bad_models.add(model)
+                continue
+            if r.status_code != 200:
+                logger.warning("Gemini HTTP %s (seguindo só com as regras)", r.status_code)
+                return None
+            text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            data = json.loads(text)
+            logger.info("Gemini respondeu com %s", model)
+            return data if isinstance(data, dict) else None
+        logger.warning("Gemini: nenhum modelo disponível (seguindo só com as regras)")
+        return None
     except Exception as exc:  # qualquer falha: não derruba o ciclo
         logger.warning("Gemini indisponível: %s", str(exc)[:120])
         return None
