@@ -57,7 +57,8 @@ Responda SOMENTE um JSON com as chaves:
   "motivo": "uma frase curta em português".
 Se vierem imagens: a 1ª é a foto de perfil da página e a 2ª, um criativo do anúncio. Diga se aparece o ROSTO de uma pessoa real
 (foto de gente, não logo/ilustração/mascote) posicionada como autoridade/vendedor. Inclua a chave "rosto_visivel": true|false|null e
-"tipo_imagem": "pessoa real"|"logo"|"ilustracao"|"produto"|"outro".
+"tipo_imagem": "pessoa real"|"logo"|"ilustracao"|"produto"|"outro", e "infoproduto_digital": true|false|null
+(true só se o que se vende é produto digital tipo PDF/curso/app; false para serviço local, loja, produto físico, consultoria).
 Dados da oferta:
 """
 
