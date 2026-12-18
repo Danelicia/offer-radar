@@ -60,6 +60,7 @@ As transcrições completas encontram-se arquivadas em `docs/transcripts/`.
    - `"artesanato"` / `"crochê"` / `"molde"` / `"apostila"` (Vídeos 2 e 3).
 
 ### 2.2 Matriz de Expansão Contínua de Palavras-Chave (Rotação 24/7)
+> **Atenção (auditoria):** do Guilherme vêm só as fórmulas da seção 2.1 ("PDF apenas 10", "curso apenas 27/37", "dinâmicas apenas 10", termo-tronco). Ele diz que o PDF completo de palavras-chave dele é separado e não temos. As famílias 3 a 6 abaixo são **extrapolação do Gemini** usando as mesmas fórmulas — úteis para variar, mas não são palavras dele.
 Para cumprir a diretriz de **variar constantemente palavras-chave e descobrir nichos pouco explorados** mantendo a estrutura do Guilherme, o motor rotaciona 6 famílias de buscas:
 1. **Âncoras de Preço/Formato Guilherme:** `"PDF apenas 10"`, `"PDF apenas 15"`, `"PDF apenas 17"`, `"PDF apenas 19"`, `"curso apenas 27"`, `"curso apenas 37"`, `"acesso vitalício apenas 10"`, `"pack apenas 10"`, `"kit apenas 10"`, `"apostila apenas 10"`, `"guia apenas 10"`, `"planilha apenas 10"`.
 2. **Dinâmicas & Atividades Aplicadas (Além do Infantil):** `"dinâmicas apenas 10"`, `"dinâmicas prontas"`, `"dinâmicas treinamento"`, `"dinâmicas idosos"`, `"dinâmicas TDAH"`, `"dinâmicas autismo"`, `"dinâmicas catequese"`, `"dinâmicas célula"`, `"dinâmicas segurança do trabalho"`, `"atividades prontas apenas 10"`, `"simulados prontos"`.

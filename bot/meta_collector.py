@@ -37,6 +37,26 @@ PERSONAL_EXPERT_CATEGORIES = (
     "lawyer",
 )
 
+# Nomes de páginas que indicam especialista real vendendo a própria autoridade (Vídeos 3, 5 e 6).
+EXPERT_ROLE_WORDS = (
+    "coach", "mentor", "mentora", "dr.", "dra.", "doutor", "doutora", "psicólog", "psicolog",
+    "nutricionista", "personal trainer", "pastor", "pastora", "terapeuta", "advogad", "médic", "medic",
+    "fisioterapeuta", "esteticista", "consultor", "consultora", "oficial",
+)
+EXPERT_MIN_LIKES = 15_000
+
+
+def is_probable_expert(page_name: str, page_likes: int, page_cats: list[str] | set[str]) -> bool:
+    """Heurística de 'expert/rosto real' (Guilherme: 57k seguidores = expert; persona genérica = ok)."""
+    cats = [str(c).lower() for c in page_cats]
+    personal_cat = any(any(pc in cat for pc in PERSONAL_EXPERT_CATEGORIES) for cat in cats)
+    if personal_cat and page_likes >= EXPERT_MIN_LIKES:
+        return True
+    name = (page_name or "").lower()
+    if any(w in name for w in EXPERT_ROLE_WORDS) and (personal_cat or page_likes >= 3_000):
+        return True
+    return False
+
 
 def _unwrap_fb_link(raw_url: str | None) -> str:
     if not raw_url:
@@ -148,9 +168,7 @@ def _is_disqualified_at_card_level(ad: dict[str, Any]) -> tuple[bool, str]:
     if "{{product." in title or "/collections/" in link or "/products/" in link:
         return True, "ecommerce_catalog"
     # Filtro Expert / Grande Influenciador (Vídeo 6: 57k seguidores)
-    if ad["page_like_count"] >= 40_000 and any(
-        any(pc in cat for pc in PERSONAL_EXPERT_CATEGORIES) for cat in ad["page_categories"]
-    ):
+    if is_probable_expert(ad.get("page_name", ""), ad["page_like_count"], ad["page_categories"]):
         return True, "real_expert_high_authority"
     return False, ""
 
@@ -338,8 +356,8 @@ class MetaAdLibraryCollector:
         best_ad = max(ads, key=lambda x: x["collation_count"]) if ads else {}
         page_likes = max((a["page_like_count"] for a in ads), default=0)
         all_cats = {c for a in ads for c in a["page_categories"]}
-        has_expert = page_likes >= 40_000 and any(
-            any(pc in cat for pc in PERSONAL_EXPERT_CATEGORIES) for cat in all_cats
+        has_expert = is_probable_expert(
+            best_ad.get("page_name") or advertiser_name, page_likes, all_cats
         )
 
         return {

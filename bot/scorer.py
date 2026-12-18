@@ -70,7 +70,7 @@ def score_and_classify_offer(
     discard_reasons: list[str] = []
     if has_expert:
         discard_reasons.append("Expert/rosto real com autoridade consolidada (Vídeos 3, 5 e 6).")
-    if funnel_type in ("whatsapp", "quiz", "ecommerce", "physical"):
+    if funnel_type in ("whatsapp", "quiz", "ecommerce", "physical", "no_landing"):
         discard_reasons.append(f"Funil '{funnel_type}' descartado na metodologia (foco 100% em Landing Page direta — Vídeos 5 e 6).")
     if price_front is not None and float(price_front) > 97.0:
         discard_reasons.append(f"Ticket front R$ {float(price_front):.2f} acima do teto Low Ticket R$ 97 (Vídeo 6).")
@@ -131,7 +131,7 @@ def score_and_classify_offer(
         s_days = 8
     elif 0 <= days_running < 3:
         s_days = 3
-    elif 60 <= days_running < 120 and has_recent_renewal:
+    elif 60 <= days_running < 90 and has_recent_renewal:
         s_days = 8
     else:
         s_days = 0
@@ -205,8 +205,8 @@ def score_and_classify_offer(
 
     # Saturação
     sat_reasons: list[str] = []
-    if days_running >= 120:
-        sat_reasons.append(f"Rodando há {days_running} dias (>=120d — usar apenas p/ pivotar subnichos 4º–6º).")
+    if days_running >= 90:
+        sat_reasons.append(f"Rodando há {days_running} dias (>=90d — Guilherme não pega oferta com mais de 60–90 dias; usar só p/ pivotar subnichos 4º–6º).")
     elif days_running >= 60 and not has_recent_renewal:
         sat_reasons.append(f"Rodando há {days_running} dias sem criativos novos nos últimos 14 dias.")
     if active_ads >= 85:
@@ -217,7 +217,7 @@ def score_and_classify_offer(
 
     # Regra estrita: só sobe para 'Com indícios de escala' ou 'Recomendada para teste' APÓS cumprir 3 a 5 dias de monitoramento real no Radar!
     if days_observed >= 3:
-        if total >= 82 and active_ads >= 12 and 7 <= days_running < 120:
+        if total >= 82 and active_ads >= 12 and 7 <= days_running < 90:
             cat = "Recomendada para teste"
         elif total >= 74 and active_ads >= 10 and days_running >= 7:
             cat = "Com indícios de escala"

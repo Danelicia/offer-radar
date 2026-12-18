@@ -75,7 +75,10 @@ def _parse_html_payload(final_url: str, body: str) -> dict[str, Any]:
     word_count = len(vis_txt.split())
 
     funnel_type = "landing_page"
-    if any(w in low_url for w in ("wa.me/", "api.whatsapp.com", "whatsapp.com")):
+    host = re.sub(r"^https?://", "", low_url).split("/")[0]
+    if host.endswith(("facebook.com", "instagram.com", "fb.com", "fb.me", "linktr.ee")):
+        funnel_type = "no_landing"
+    elif any(w in low_url for w in ("wa.me/", "api.whatsapp.com", "whatsapp.com")):
         funnel_type = "whatsapp"
     elif any(q in low_url for q in ("/quiz", "/diagnostico", "inlead.digital", "xquiz")):
         funnel_type = "quiz"
@@ -94,6 +97,12 @@ def _parse_html_payload(final_url: str, body: str) -> dict[str, Any]:
             continue
         if 3.5 <= val <= 297.0:
             parsed_prices.add(val)
+    if not parsed_prices:
+        # Fallback: páginas SPA/Lovable guardam preço em scripts; só aceita formato com centavos (R$ 9,90).
+        for p in re.findall(r"R\$\s*(\d{1,2},\d{2})", body):
+            v = round(float(p.replace(",", ".")), 2)
+            if 7.0 <= v <= 97.0:
+                parsed_prices.add(v)
     vals = sorted(parsed_prices)
     low_vals = [v for v in vals if 3.5 <= v <= 97.0]
     p_front = low_vals[0] if low_vals else None
