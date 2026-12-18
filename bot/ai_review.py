@@ -85,7 +85,7 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     _calls_this_run += 1
     body = {
         "contents": [{"parts": [{"text": PROMPT + json.dumps(info, ensure_ascii=False)[:6000]}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 400},
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 2048, "thinkingConfig": {"thinkingBudget": 0}},
     }
     try:
         for model in CANDIDATES:
