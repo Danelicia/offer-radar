@@ -18,7 +18,10 @@ TZ_BR = ZoneInfo(os.getenv("TZ", "America/Sao_Paulo"))
 
 @dataclass
 class Settings:
-    database_url: str = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'data' / 'offer_radar_bot.db').as_posix()}")
+    database_url: str = (
+        os.getenv("DATABASE_URL", "").strip()
+        or f"sqlite:///{(BASE_DIR / 'data' / 'offer_radar_bot.db').as_posix()}"
+    )
     discord_webhook_encontradas: str = os.getenv("DISCORD_WEBHOOK_ENCONTRADAS", "").strip()
     discord_webhook_validadas: str = os.getenv("DISCORD_WEBHOOK_VALIDADAS", "").strip()
     discord_bot_token: str = os.getenv("DISCORD_BOT_TOKEN", "").strip()
