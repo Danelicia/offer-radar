@@ -325,6 +325,7 @@ class OfferRadarWorker:
         if (
             offer_obj.category != "Descartada"
             and offer_obj.active_ads_count >= self.settings.min_ads_for_encontradas
+            and offer_obj.score_total >= self.settings.min_score_for_discord
             and not offer_obj.sent_encontradas_at
         ):
             if self.discord.send_oferta_encontrada(offer_obj):
@@ -335,6 +336,7 @@ class OfferRadarWorker:
         # 2) #ofertas-validadas: SOMENTE após cumprir 3 a 5 dias de monitoramento real (monitoring_days_count >= min_days_for_validadas)
         if (
             offer_obj.monitoring_days_count >= self.settings.min_days_for_validadas
+            and offer_obj.score_total >= self.settings.min_score_for_discord
             and offer_obj.category in ("Com indícios de escala", "Recomendada para teste")
         ):
             bucket = offer_obj.active_ads_count // 5
@@ -479,6 +481,7 @@ class OfferRadarWorker:
                     .filter(
                         OfferRow.category != "Descartada",
                         OfferRow.active_ads_count >= self.settings.min_ads_for_encontradas,
+                        OfferRow.score_total >= self.settings.min_score_for_discord,
                         OfferRow.sent_encontradas_at.is_(None),
                     )
                     .order_by(OfferRow.score_total.desc())
@@ -498,6 +501,7 @@ class OfferRadarWorker:
                     sess.query(OfferRow)
                     .filter(
                         OfferRow.monitoring_days_count >= self.settings.min_days_for_validadas,
+                        OfferRow.score_total >= self.settings.min_score_for_discord,
                         OfferRow.category.in_(("Com indícios de escala", "Recomendada para teste")),
                     )
                     .order_by(OfferRow.score_total.desc())

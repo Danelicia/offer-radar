@@ -35,6 +35,7 @@ class Settings:
     daily_report_hour: int = int(os.getenv("DAILY_REPORT_HOUR", "20"))
     min_ads_for_encontradas: int = int(os.getenv("MIN_ADS_FOR_ENCONTRADAS", "3"))
     min_days_for_validadas: int = int(os.getenv("MIN_DAYS_FOR_VALIDADAS", "3"))
+    min_score_for_discord: int = int(os.getenv("MIN_SCORE_FOR_DISCORD", "75"))
     max_monitoring_days: int = int(os.getenv("MAX_MONITORING_DAYS", "5"))
     port: int = int(os.getenv("PORT", "7860"))
     headless: bool = os.getenv("HEADLESS", "true").lower() != "false"
