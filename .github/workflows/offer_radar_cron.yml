@@ -45,6 +45,7 @@ jobs:
           DISCORD_WEBHOOK_ENCONTRADAS: ${{ secrets.DISCORD_WEBHOOK_ENCONTRADAS }}
           DISCORD_WEBHOOK_VALIDADAS: ${{ secrets.DISCORD_WEBHOOK_VALIDADAS }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python main.py --once
           HOUR=$(TZ=America/Sao_Paulo date +%H)

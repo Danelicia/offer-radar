@@ -22,6 +22,7 @@ from bot.db import (
 from bot.discord_notifier import DiscordNotifier
 from bot.meta_collector import MetaAdLibraryCollector
 from bot.page_inspector import inspect_landing_page
+from bot import ai_review
 from bot.scorer import infer_niche_and_pivots, score_and_classify_offer
 
 logger = logging.getLogger("offer_radar.worker")
@@ -171,6 +172,27 @@ class OfferRadarWorker:
             merged_data, prev_dates, first_ads, prev_ads, win["is_night_pause_window"]
         )
 
+        # Segunda opinião da IA (Gemini grátis) só quando a oferta já parece boa e ainda não foi revisada.
+        ai_note = ""
+        already = bool(existing and "[IA]" in (existing.risks_note or ""))
+        if ai_review.is_enabled() and not already and category != "Descartada" and score_total >= ai_review.MIN_SCORE_FOR_AI:
+            rev = ai_review.review_offer({
+                "anunciante": adv_name,
+                "curtidas_pagina": audit.get("page_like_count"),
+                "titulo_pagina_vendas": lp_info.get("title"),
+                "titulo_anuncio": audit.get("sample_headline"),
+                "texto_anuncio": audit.get("sample_copy"),
+                "nicho_do_sistema": niche_label,
+                "nota": score_total,
+            })
+            if rev:
+                ai_note = f"[IA] expert_real={rev.get('expert_real')} ({rev.get('confianca')}); nicho: {rev.get('nicho')}; {rev.get('motivo')}"
+                if rev.get("expert_real") is True and rev.get("confianca") == "alta" and not merged_data["has_real_expert_face"]:
+                    merged_data["has_real_expert_face"] = True
+                    score_total, breakdown, category, reason = score_and_classify_offer(
+                        merged_data, prev_dates, first_ads, prev_ads, win["is_night_pause_window"]
+                    )
+
         now = iso_now()
         today = today_str()
         kw_for_url = discovered_keyword or (existing.discovered_keyword if existing else niche_label)
@@ -242,6 +264,8 @@ class OfferRadarWorker:
             if lp_info.get("page_hash"):
                 existing.latest_page_hash = lp_info["page_hash"]
             offer_obj = existing
+            if ai_note:
+                existing.risks_note = (existing.risks_note or "") + " | " + ai_note
             run.monitored_count += 1
         else:
             offer_obj = OfferRow(
@@ -279,7 +303,8 @@ class OfferRadarWorker:
                 has_upgrade_popup=bool(lp_info.get("has_upgrade_popup", False)),
                 competitors_json="[]",
                 differentiation_4_to_6=pivots_4_6,
-                risks_note="Nunca clonar literalmente; aplicar diferenciação de subnicho/ângulo e monitorar sustentação de 3 a 5 dias.",
+                risks_note="Nunca clonar literalmente; aplicar diferenciação de subnicho/ângulo e monitorar sustentação de 3 a 5 dias."
+                + ((" | " + ai_note) if ai_note else ""),
                 discard_or_sat_reason=reason,
                 score_total=score_total,
                 score_breakdown_json=json.dumps(breakdown, ensure_ascii=False),

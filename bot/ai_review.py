@@ -1,0 +1,65 @@
+"""Segunda opinião com Gemini (API gratuita) só para ofertas que já parecem boas.
+
+- Usa a chave do ambiente GEMINI_API_KEY (nunca gravada no código).
+- Sem chave, ou em qualquer erro, devolve None e o radar segue só com as regras.
+- Limite de chamadas por execução para respeitar a cota grátis.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from typing import Any
+
+import requests
+
+logger = logging.getLogger("offer_radar.ai")
+
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+MIN_SCORE_FOR_AI = int(os.getenv("AI_MIN_SCORE", "70"))
+MAX_CALLS_PER_RUN = int(os.getenv("AI_MAX_CALLS_PER_RUN", "8"))
+_calls_this_run = 0
+
+PROMPT = """Você revisa ofertas de infoproduto low ticket (Brasil) pela metodologia do Guilherme Ferreira.
+Regras dele: descartar quando quem vende é um expert real que usa o próprio rosto/autoridade (ex.: perfil com muitos seguidores,
+"meu nome é", "sou formado/especialista"); persona genérica sem autoridade é válida; descartar funil de WhatsApp, quiz ou loja.
+Responda SOMENTE um JSON com as chaves:
+  "expert_real": true|false|null  (null se não der para saber),
+  "confianca": "alta"|"media"|"baixa",
+  "nicho": "rótulo curto do nicho real do produto",
+  "motivo": "uma frase curta em português".
+Dados da oferta:
+"""
+
+
+def is_enabled() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY", "").strip())
+
+
+def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
+    """info: advertiser_name, page_like_count, sample_headline, sample_copy, page_title, niche_guess, score."""
+    global _calls_this_run
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key or _calls_this_run >= MAX_CALLS_PER_RUN:
+        return None
+    _calls_this_run += 1
+    body = {
+        "contents": [{"parts": [{"text": PROMPT + json.dumps(info, ensure_ascii=False)[:6000]}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+    }
+    try:
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json=body,
+            timeout=25,
+        )
+        if r.status_code != 200:
+            logger.warning("Gemini HTTP %s (seguindo só com as regras)", r.status_code)
+            return None
+        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        data = json.loads(text)
+        return data if isinstance(data, dict) else None
+    except Exception as exc:  # qualquer falha: não derruba o ciclo
+        logger.warning("Gemini indisponível: %s", str(exc)[:120])
+        return None
