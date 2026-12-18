@@ -63,7 +63,7 @@ def is_enabled() -> bool:
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
-CANDIDATES = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash-lite", MODEL]
+CANDIDATES = ["gemini-flash-lite-latest", "gemini-flash-latest"]
 _bad_models: set[str] = set()
 
 
@@ -72,7 +72,7 @@ def _call(key: str, model: str, body: dict) -> requests.Response:
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": key, "Content-Type": "application/json"},
         json=body,
-        timeout=60,
+        timeout=30,
     )
 
 
@@ -85,7 +85,7 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     _calls_this_run += 1
     body = {
         "contents": [{"parts": [{"text": PROMPT + json.dumps(info, ensure_ascii=False)[:6000]}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 2048, "thinkingConfig": {"thinkingBudget": 0}},
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 2048},
     }
     try:
         for model in CANDIDATES:
@@ -96,7 +96,11 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
             except requests.Timeout:
                 logger.warning("Gemini %s demorou demais; tentando outro modelo", model)
                 continue
-            if r.status_code in (404, 429, 400):
+            if r.status_code == 503:  # sobrecarga momentânea: uma nova tentativa curta
+                import time as _t
+                _t.sleep(4)
+                r = _call(key, model, body)
+            if r.status_code in (404, 429, 400, 503):
                 logger.warning("Gemini %s -> HTTP %s; tentando outro modelo", model, r.status_code)
                 _bad_models.add(model)
                 continue

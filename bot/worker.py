@@ -187,11 +187,7 @@ class OfferRadarWorker:
             })
             if rev:
                 ai_note = f"[IA] expert_real={rev.get('expert_real')} ({rev.get('confianca')}); nicho: {rev.get('nicho')}; {rev.get('motivo')}"
-                if rev.get("expert_real") is True and rev.get("confianca") == "alta" and not merged_data["has_real_expert_face"]:
-                    merged_data["has_real_expert_face"] = True
-                    score_total, breakdown, category, reason = score_and_classify_offer(
-                        merged_data, prev_dates, first_ads, prev_ads, win["is_night_pause_window"]
-                    )
+                # A IA só vê texto (sem o rosto): fica como anotação, não muda nota nem descarta.
 
         now = iso_now()
         today = today_str()
