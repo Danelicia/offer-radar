@@ -28,6 +28,26 @@ from bot.scorer import infer_niche_and_pivots, score_and_classify_offer
 logger = logging.getLogger("offer_radar.worker")
 
 
+def is_scaling(session, offer) -> bool:
+    """Escalando de verdade: >=3 dias com captura, anúncios hoje > primeiro dia e sem queda forte do pico."""
+    snaps = (
+        session.query(OfferSnapshotRow)
+        .filter(OfferSnapshotRow.offer_id == offer.id)
+        .order_by(OfferSnapshotRow.captured_at.asc())
+        .all()
+    )
+    by_day: dict[str, int] = {}
+    for sn in snaps:
+        by_day[sn.captured_date] = sn.active_ads_count  # último valor de cada dia
+    days = sorted(by_day)
+    if len(days) < 3:
+        return False
+    series = [by_day[d] for d in days]
+    first, last, peak = series[0], series[-1], max(series)
+    return last > first and last >= 0.9 * peak
+
+
+
 class OfferRadarWorker:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -359,8 +379,9 @@ class OfferRadarWorker:
         # 2) #ofertas-validadas: SOMENTE após cumprir 3 a 5 dias de monitoramento real (monitoring_days_count >= min_days_for_validadas)
         if (
             offer_obj.monitoring_days_count >= self.settings.min_days_for_validadas
-            and offer_obj.score_total >= self.settings.min_score_for_discord
+            and offer_obj.score_total >= self.settings.min_score_for_validadas
             and offer_obj.category in ("Com indícios de escala", "Recomendada para teste")
+            and is_scaling(session, offer_obj)
         ):
             bucket = offer_obj.active_ads_count // 5
             fp = hashlib.sha256(
@@ -524,12 +545,13 @@ class OfferRadarWorker:
                     sess.query(OfferRow)
                     .filter(
                         OfferRow.monitoring_days_count >= self.settings.min_days_for_validadas,
-                        OfferRow.score_total >= self.settings.min_score_for_discord,
+                        OfferRow.score_total >= self.settings.min_score_for_validadas,
                         OfferRow.category.in_(("Com indícios de escala", "Recomendada para teste")),
                     )
                     .order_by(OfferRow.score_total.desc())
                     .all()
                 )
+                pending_val = [o for o in pending_val if is_scaling(sess, o)]
                 for o in pending_val:
                     bucket = o.active_ads_count // 5
                     fp = hashlib.sha256(
@@ -563,12 +585,14 @@ class OfferRadarWorker:
                 session.query(OfferRow)
                 .filter(
                     OfferRow.monitoring_days_count >= self.settings.min_days_for_validadas,
+                    OfferRow.score_total >= self.settings.min_score_for_validadas,
                     OfferRow.category.in_(("Com indícios de escala", "Recomendada para teste")),
                 )
                 .order_by(OfferRow.score_total.desc())
-                .limit(10)
+                .limit(30)
                 .all()
             )
+            top = [o for o in top if is_scaling(session, o)][:10]
             if not top:
                 logger.info("Consolidado diário: nenhuma oferta completou os 3 a 5 dias de validação ainda; envio omitido em #ofertas-validadas.")
                 return False
