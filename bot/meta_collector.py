@@ -340,7 +340,8 @@ class MetaAdLibraryCollector:
         v_count = sum(a["collation_count"] for a in ads if a["is_video"])
         i_count = sum(a["collation_count"] for a in ads if not a["is_video"])
         # Ajustar proporcionalmente caso header_total seja maior que os cards rolados
-        if active_ads_count > (v_count + i_count) > 0:
+        # (também quando a soma de collation_count ultrapassa o total: vídeos+imagens deve fechar com os anúncios ativos)
+        if active_ads_count > 0 and (v_count + i_count) > 0 and active_ads_count != (v_count + i_count):
             ratio_v = v_count / (v_count + i_count)
             v_count = round(active_ads_count * ratio_v)
             i_count = max(0, active_ads_count - v_count)

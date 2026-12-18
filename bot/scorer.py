@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -7,14 +8,14 @@ from bot.config import now_br, today_str
 
 SUBNICHE_PIVOT_MAP: list[tuple[tuple[str, ...], str, str]] = [
     (
-        ("dinâmica", "dinamica", "slide", "aula", "professor", "pedag", "bncc", "escolar", "história", "biologia", "geografia", "inglês"),
-        "Educação & Materiais Prontos p/ Professores",
-        "Subnichos 4º–6º (evitar Alfabetização/Matemática/Inglês): (4º) Slides + Experimentos de Química/Física Ensino Médio; (5º) Debates e Atualidades Filosofia/Sociologia ENEM; (6º) Dinâmicas Práticas de Educação Física BNCC.",
-    ),
-    (
         ("nr", "brigada", "cipa", "segurança", "treinamento", "socorros", "corporativo"),
         "Capacitação Técnica, NRs & Treinamentos",
         "Subnichos 4º–6º: (4º) Dinâmicas Presenciais NR-35 / Trabalho em Altura; (5º) Kit Treinamento Prático NR-10 / Segurança Elétrica; (6º) Simulações Práticas CIPA & Primeiros Socorros.",
+    ),
+    (
+        ("dinâmica", "dinamica", "slide", "aula", "professor", "pedag", "bncc", "escolar", "história", "biologia", "geografia", "inglês"),
+        "Educação & Materiais Prontos p/ Professores",
+        "Subnichos 4º–6º (evitar Alfabetização/Matemática/Inglês): (4º) Slides + Experimentos de Química/Física Ensino Médio; (5º) Debates e Atualidades Filosofia/Sociologia ENEM; (6º) Dinâmicas Práticas de Educação Física BNCC.",
     ),
     (
         ("receita", "conserva", "confeitaria", "bolo", "massa", "pão", "airfryer", "marmita", "culinária", "batida", "licor", "gourmet"),
@@ -42,8 +43,11 @@ SUBNICHE_PIVOT_MAP: list[tuple[tuple[str, ...], str, str]] = [
 def infer_niche_and_pivots(text_blob: str, fallback_family: str = "Infoproduto Low Ticket") -> tuple[str, str]:
     low = (text_blob or "").lower()
     for triggers, niche_label, pivots in SUBNICHE_PIVOT_MAP:
-        if any(t in low for t in triggers):
-            return niche_label, pivots
+        for t in triggers:
+            # termos curtos ("nr", "3d", "cnc"...) só valem como palavra inteira; evita "nr" dentro de outra palavra
+            hit = bool(re.search(rf"\b{re.escape(t)}\b", low)) if len(t) <= 3 else (t in low)
+            if hit:
+                return niche_label, pivots
     return (
         fallback_family,
         "Aplicar Regra Guilherme (Vídeo 2): mapear 10 subnichos irmãos -> filtrar os 6 de maior busca no Brasil -> descartar Top 1–3 (leilão caro) e lançar do 4º ao 6º subnicho com novo ângulo.",
