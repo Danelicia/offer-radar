@@ -8,7 +8,7 @@ from bot.config import now_br, today_str
 
 SUBNICHE_PIVOT_MAP: list[tuple[tuple[str, ...], str, str]] = [
     (
-        ("nr", "brigada", "cipa", "segurança", "treinamento", "socorros", "corporativo"),
+        ("nr", "brigada", "cipa", "segurança do trabalho", "socorros", "bombeiro", "treinamento corporativo", "treinamentos corporativos"),
         "Capacitação Técnica, NRs & Treinamentos",
         "Subnichos 4º–6º: (4º) Dinâmicas Presenciais NR-35 / Trabalho em Altura; (5º) Kit Treinamento Prático NR-10 / Segurança Elétrica; (6º) Simulações Práticas CIPA & Primeiros Socorros.",
     ),
