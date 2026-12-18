@@ -44,8 +44,8 @@ def infer_niche_and_pivots(text_blob: str, fallback_family: str = "Infoproduto L
     low = (text_blob or "").lower()
     for triggers, niche_label, pivots in SUBNICHE_PIVOT_MAP:
         for t in triggers:
-            # termos curtos ("nr", "3d", "cnc"...) só valem como palavra inteira; evita "nr" dentro de outra palavra
-            hit = bool(re.search(rf"\b{re.escape(t)}\b", low)) if len(t) <= 3 else (t in low)
+            # termos curtos ("nr", "cipa", "3d", "cnc"...) só valem como palavra inteira; evita "nr" dentro de outra palavra
+            hit = bool(re.search(rf"\b{re.escape(t)}\b", low)) if len(t) <= 4 else (t in low)
             if hit:
                 return niche_label, pivots
     return (
