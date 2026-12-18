@@ -19,6 +19,33 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-fla
 MIN_SCORE_FOR_AI = int(os.getenv("AI_MIN_SCORE", "70"))
 MAX_CALLS_PER_RUN = int(os.getenv("AI_MAX_CALLS_PER_RUN", "8"))
 _calls_this_run = 0
+_model_cache: str | None = None
+
+
+def _discover_model(key: str) -> str | None:
+    """Pergunta à própria API quais modelos a chave pode usar e escolhe um 'flash' recente com generateContent."""
+    try:
+        r = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+            headers={"x-goog-api-key": key},
+            timeout=20,
+        )
+        if r.status_code != 200:
+            logger.warning("Gemini: lista de modelos HTTP %s", r.status_code)
+            return None
+        names = [
+            m["name"].split("/", 1)[-1]
+            for m in r.json().get("models", [])
+            if "generateContent" in (m.get("supportedGenerationMethods") or [])
+        ]
+        logger.info("Gemini: modelos disponíveis (amostra): %s", ", ".join(names[:12]))
+        flash = [n for n in names if "flash" in n and not any(x in n for x in ("image", "tts", "live", "audio", "thinking", "exp", "preview-"))]
+        flash_lite = [n for n in flash if "lite" in n]
+        pool = [n for n in flash if n not in flash_lite] or flash_lite or names
+        return sorted(pool, reverse=True)[0] if pool else None
+    except Exception as exc:
+        logger.warning("Gemini: não consegui listar modelos: %s", str(exc)[:100])
+        return None
 
 PROMPT = """Você revisa ofertas de infoproduto low ticket (Brasil) pela metodologia do Guilherme Ferreira.
 Regras dele: descartar quando quem vende é um expert real que usa o próprio rosto/autoridade (ex.: perfil com muitos seguidores,
@@ -38,7 +65,7 @@ def is_enabled() -> bool:
 
 def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     """info: advertiser_name, page_like_count, sample_headline, sample_copy, page_title, niche_guess, score."""
-    global _calls_this_run
+    global _calls_this_run, _model_cache
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key or _calls_this_run >= MAX_CALLS_PER_RUN:
         return None
@@ -49,11 +76,22 @@ def review_offer(info: dict[str, Any]) -> dict[str, Any] | None:
     }
     try:
         r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
+            f"https://generativelanguage.googleapis.com/v1beta/models/{_model_cache or MODEL}:generateContent",
             headers={"x-goog-api-key": key, "Content-Type": "application/json"},
             json=body,
             timeout=25,
         )
+        if r.status_code == 404:
+            alt = _model_cache or _discover_model(key)
+            if alt and alt != MODEL:
+                _model_cache = alt
+                logger.info("Gemini: usando o modelo %s", alt)
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{alt}:generateContent",
+                    headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                    json=body,
+                    timeout=25,
+                )
         if r.status_code != 200:
             logger.warning("Gemini HTTP %s (seguindo só com as regras)", r.status_code)
             return None
