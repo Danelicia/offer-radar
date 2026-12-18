@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+*.db-wal
+*.db-shm
+data/*
+!data/offer_radar_bot.db
+offer_radar.db
+reports/
+logs/
+docs/

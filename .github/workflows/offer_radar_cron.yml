@@ -1,0 +1,67 @@
+name: Offer Radar 24/7 Mining
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mine-and-monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache & Install Playwright Chromium
+        uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-1.58.0
+
+      - name: Install Chromium binary if cache miss
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: playwright install --with-deps chromium
+      - name: Install Chromium OS deps if cache hit
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: playwright install-deps chromium
+
+      - name: Run Offer Radar 30-min Cycle
+        env:
+          TZ: America/Sao_Paulo
+          DISCORD_WEBHOOK_ENCONTRADAS: ${{ secrets.DISCORD_WEBHOOK_ENCONTRADAS }}
+          DISCORD_WEBHOOK_VALIDADAS: ${{ secrets.DISCORD_WEBHOOK_VALIDADAS }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python main.py --once
+          HOUR=$(TZ=America/Sao_Paulo date +%H)
+          MIN=$(TZ=America/Sao_Paulo date +%M)
+          if [ "$HOUR" = "20" ] && [ "$MIN" -lt "30" ]; then
+            python main.py --daily
+          fi
+
+      - name: Persist SQLite DB if DATABASE_URL is not used
+        if: ${{ env.DATABASE_URL == '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -f data/offer_radar_bot.db ]; then
+            git config user.name "Offer Radar Bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add data/offer_radar_bot.db
+            git diff --staged --quiet || git commit -m "chore(radar): update offer_radar_bot.db snapshot [skip ci]"
+            git push
+          fi

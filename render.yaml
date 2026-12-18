@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: offer-radar-24-7
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: DISCORD_WEBHOOK_ENCONTRADAS
+        sync: false
+      - key: DISCORD_WEBHOOK_VALIDADAS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
