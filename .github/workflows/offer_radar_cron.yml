@@ -3,10 +3,12 @@ name: Offer Radar 24/7 Mining
 on:
   schedule:
     - cron: "*/30 * * * *"
+    - cron: "12,42 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: offer-radar
@@ -15,7 +17,7 @@ concurrency:
 jobs:
   mine-and-monitor:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -72,3 +74,23 @@ jobs:
               git push origin HEAD:main
             fi
           fi
+
+  next-cycle:
+    # Corrente autônoma: não depende do agendamento do GitHub (que atrasa/pula). Ao fim de cada ciclo
+    # espera ~23 min e dispara o próximo; o cron fica só como reserva para religar a corrente.
+    needs: mine-and-monitor
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Wait and trigger the next cycle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sleep 1380
+          for i in 1 2 3 4 5; do
+            if gh workflow run offer_radar_cron.yml --ref main; then echo "next cycle dispatched"; exit 0; fi
+            sleep 20
+          done
+          echo "could not dispatch next cycle (cron will revive)"; exit 0
