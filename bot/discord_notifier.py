@@ -272,11 +272,27 @@ class DiscordNotifier:
         return self._post_payload("validadas", payload)
 
     def send_cycle_status(self, new_offers: int, monitored: int, best: OfferRow | None, min_score: int) -> bool:
-        """Aviso curto quando o ciclo não encontrou nada acima do corte: mostra que o radar está vivo."""
-        txt = f"🟢 Radar rodou: {new_offers} ofertas novas, {monitored} reauditadas. Nenhuma com nota {min_score}+ neste ciclo."
+        """Embed curto quando o ciclo não encontrou nada acima do corte: mostra que o radar está vivo."""
+        fields = [
+            {"name": "🆕 Ofertas novas", "value": str(new_offers), "inline": True},
+            {"name": "🔁 Reauditadas", "value": str(monitored), "inline": True},
+            {"name": "🎯 Nota mínima", "value": f"{min_score}+", "inline": True},
+        ]
         if best is not None:
-            txt += f"\nMelhor do ciclo: {best.advertiser_name} ({best.score_total}/100, {best.category})."
-        return self._post_payload("encontradas", {"content": txt[:1900], "allowed_mentions": {"parse": []}})
+            link = f"\n[Ver página de vendas]({best.sales_page_url})" if best.sales_page_url else ""
+            fields.append({
+                "name": "🏅 Melhor do ciclo (abaixo do corte)",
+                "value": _clip(f"**{best.advertiser_name}**\n{best.score_total}/100 • {best.category} • {best.active_ads_count} anúncios{link}"),
+                "inline": False,
+            })
+        embed = {
+            "title": "🟢 Radar rodou",
+            "description": f"Nenhuma oferta nova com nota {min_score}+ neste ciclo.",
+            "color": 0x2ECC71,
+            "fields": fields,
+            "timestamp": iso_now(),
+        }
+        return self._post_payload("encontradas", {"embeds": [embed], "allowed_mentions": {"parse": []}})
 
     def send_daily_digest(self, top_offers: list[OfferRow], stats: dict[str, Any]) -> bool:
         lines = []
