@@ -501,6 +501,19 @@ class OfferRadarWorker:
                     # Fase 3: Reenvio automático de ofertas já qualificadas caso o Webhook tenha acabado de ser configurado
                     self.flush_pending_discord(session, run)
 
+                # Sem envio neste ciclo: manda um status curto para o canal de encontradas.
+                if not run.discord_encontradas_sent and self.discord.has_encontradas_target():
+                    best = (
+                        session.query(OfferRow)
+                        .join(OfferSnapshotRow, OfferSnapshotRow.offer_id == OfferRow.id)
+                        .filter(OfferSnapshotRow.run_id == run.id, OfferRow.category != "Descartada")
+                        .order_by(OfferRow.score_total.desc())
+                        .first()
+                    )
+                    self.discord.send_cycle_status(
+                        run.new_offers_count, run.monitored_count, best, self.settings.min_score_for_discord
+                    )
+
                 run.status = "completed"
                 run.finished_at = iso_now()
                 run.notes = f"OK | Keywords: {[k.keyword for k in kws]}"

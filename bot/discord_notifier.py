@@ -271,6 +271,13 @@ class DiscordNotifier:
         payload = {"username": "Offer Radar 24/7", "content": tags, "embeds": [embed]}
         return self._post_payload("validadas", payload)
 
+    def send_cycle_status(self, new_offers: int, monitored: int, best: OfferRow | None, min_score: int) -> bool:
+        """Aviso curto quando o ciclo não encontrou nada acima do corte: mostra que o radar está vivo."""
+        txt = f"🟢 Radar rodou: {new_offers} ofertas novas, {monitored} reauditadas. Nenhuma com nota {min_score}+ neste ciclo."
+        if best is not None:
+            txt += f"\nMelhor do ciclo: {best.advertiser_name} ({best.score_total}/100, {best.category})."
+        return self._post_payload("encontradas", {"content": txt[:1900], "allowed_mentions": {"parse": []}})
+
     def send_daily_digest(self, top_offers: list[OfferRow], stats: dict[str, Any]) -> bool:
         lines = []
         for idx, o in enumerate(top_offers[:8], 1):
