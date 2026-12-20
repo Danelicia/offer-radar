@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from bot.config import now_br, today_str
+from bot.config import now_br
 
 SUBNICHE_PIVOT_MAP: list[tuple[tuple[str, ...], str, str]] = [
     (
@@ -56,7 +56,7 @@ def infer_niche_and_pivots(text_blob: str, fallback_family: str = "Infoproduto L
 
 def score_and_classify_offer(
     data: dict[str, Any],
-    prev_snapshots_dates: set[str],
+    prev_snapshots_dates: set[int],
     first_ads_count: int | None,
     prev_ads_count: int | None,
     is_night_window: bool,
@@ -141,8 +141,9 @@ def score_and_classify_offer(
         s_days = 0
 
     # Pilar C: Consistência multi-dia (3-5 dias) & Mix Andromeda Vídeo+Imagem (0 a 20)
-    all_dates = set(prev_snapshots_dates) | {today_str()}
-    days_observed = len(all_dates)
+    # prev_snapshots_dates = índices dos períodos de 24h observados (0 = primeiras 24h).
+    # days_observed 4 = 72h completas; só aí a oferta conta como 3 dias monitorados.
+    days_observed = max(prev_snapshots_dates, default=0) + 1
     v_ads = int(data.get("video_ads_count") or 0)
     i_ads = int(data.get("image_ads_count") or 0)
     has_mix = (v_ads > 0 and i_ads > 0) or (v_ads >= 3)
@@ -154,7 +155,7 @@ def score_and_classify_offer(
         net_prev = active_ads - (prev_ads_count if prev_ads_count is not None else active_ads)
         if net_prev < -5 and not is_night_window and active_ads < 10:
             s_evol = 3
-        elif days_observed >= 3:
+        elif days_observed >= 4:
             if active_ads >= 10 and net_first >= -2:
                 s_evol = 18 + (2 if has_mix else 0)
             elif net_first > 0:
@@ -220,7 +221,7 @@ def score_and_classify_offer(
         return total, breakdown, "Saturada", " | ".join(sat_reasons)
 
     # Regra estrita: só sobe para 'Com indícios de escala' ou 'Recomendada para teste' APÓS cumprir 3 a 5 dias de monitoramento real no Radar!
-    if days_observed >= 3:
+    if days_observed >= 4:
         if total >= 82 and active_ads >= 12 and 7 <= days_running < 90:
             cat = "Recomendada para teste"
         elif total >= 74 and active_ads >= 10 and days_running >= 7:

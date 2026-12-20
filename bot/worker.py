@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func
@@ -28,19 +28,25 @@ from bot.scorer import infer_niche_and_pivots, score_and_classify_offer
 logger = logging.getLogger("offer_radar.worker")
 
 
+def day_index(first_iso: str, at_iso: str) -> int:
+    """Quantos períodos COMPLETOS de 24h se passaram desde a 1ª captura (data do calendário não conta)."""
+    delta = datetime.fromisoformat(at_iso) - datetime.fromisoformat(first_iso)
+    return max(0, int(delta.total_seconds() // 86400))
+
+
 def is_scaling(session, offer) -> bool:
-    """Escalando de verdade: >=3 dias com captura, anúncios hoje > primeiro dia e sem queda forte do pico."""
+    """Escalando de verdade: >=72h acompanhada, com captura nos 3 períodos de 24h, anúncios agora > 1º período e sem queda forte do pico."""
     snaps = (
         session.query(OfferSnapshotRow)
         .filter(OfferSnapshotRow.offer_id == offer.id)
         .order_by(OfferSnapshotRow.captured_at.asc())
         .all()
     )
-    by_day: dict[str, int] = {}
+    by_day: dict[int, int] = {}
     for sn in snaps:
-        by_day[sn.captured_date] = sn.active_ads_count  # último valor de cada dia
+        by_day[day_index(snaps[0].captured_at, sn.captured_at)] = sn.active_ads_count  # último valor de cada 24h
     days = sorted(by_day)
-    if len(days) < 3:
+    if not days or days[-1] < 3 or len(days) < 4:
         return False
     series = [by_day[d] for d in days]
     first, last, peak = series[0], series[-1], max(series)
@@ -184,12 +190,15 @@ class OfferRadarWorker:
             "competitors": [],
         }
 
-        prev_dates = {s.captured_date for s in prev_snaps}
+        # Períodos de 24h já observados (o atual incluso): 1 = primeiro dia, 4 = completou 3 dias.
+        first_at = prev_snaps[0].captured_at if prev_snaps else iso_now()
+        days_completed = day_index(first_at, iso_now())
+        day_keys = {day_index(first_at, s.captured_at) for s in prev_snaps} | {days_completed}
         first_ads = prev_snaps[0].active_ads_count if prev_snaps else None
         prev_ads = prev_snaps[-1].active_ads_count if prev_snaps else None
 
         score_total, breakdown, category, reason = score_and_classify_offer(
-            merged_data, prev_dates, first_ads, prev_ads, win["is_night_pause_window"]
+            merged_data, day_keys, first_ads, prev_ads, win["is_night_pause_window"]
         )
 
         # Segunda opinião da IA (Gemini grátis) só quando a oferta já parece boa e ainda não foi revisada.
@@ -219,7 +228,7 @@ class OfferRadarWorker:
                     changed = True
                 if changed:
                     score_total, breakdown, category, reason = score_and_classify_offer(
-                        merged_data, prev_dates, first_ads, prev_ads, win["is_night_pause_window"]
+                        merged_data, day_keys, first_ads, prev_ads, win["is_night_pause_window"]
                     )
 
         now = iso_now()
@@ -288,7 +297,7 @@ class OfferRadarWorker:
             existing.category = category
             existing.last_checked_at = now
             existing.last_checked_date = today
-            existing.monitoring_days_count = len(prev_dates | {today})
+            existing.monitoring_days_count = days_completed
             existing.snapshots_count = len(prev_snaps) + 1
             if lp_info.get("page_hash"):
                 existing.latest_page_hash = lp_info["page_hash"]
@@ -341,7 +350,7 @@ class OfferRadarWorker:
                 discovered_at=now,
                 last_checked_at=now,
                 last_checked_date=today,
-                monitoring_days_count=1,
+                monitoring_days_count=0,
                 monitoring_target_days=5,
                 snapshots_count=1,
                 latest_page_hash=lp_info.get("page_hash") or "",
