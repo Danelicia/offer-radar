@@ -54,6 +54,20 @@ def is_scaling(session, offer) -> bool:
 
 
 
+def find_offer(session, page_id: str | None, offer_key: str):
+    """Ficha já salva dessa página (não descartada primeiro, depois a mais antiga); sem page_id, usa a chave."""
+    if page_id:
+        row = (
+            session.query(OfferRow)
+            .filter(OfferRow.page_id == page_id)
+            .order_by((OfferRow.category == "Descartada").asc(), OfferRow.id.asc())
+            .first()
+        )
+        if row:
+            return row
+    return session.query(OfferRow).filter(OfferRow.offer_key == offer_key).first()
+
+
 class OfferRadarWorker:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -109,7 +123,7 @@ class OfferRadarWorker:
                 OfferRow.monitoring_days_count <= OfferRow.monitoring_target_days,
                 (OfferRow.last_checked_date < today) | (OfferRow.last_checked_at <= six_h_ago),
             )
-            .order_by(OfferRow.score_total.desc())
+            .order_by(OfferRow.last_checked_at.asc(), OfferRow.score_total.desc())
             .limit(limit)
             .all()
         )
@@ -132,13 +146,9 @@ class OfferRadarWorker:
         norm_sales = normalize_url(sales_url)
         okey = compute_offer_key(adv_name, page_id, norm_sales)
 
-        existing = session.query(OfferRow).filter(OfferRow.offer_key == okey).first()
-        if not existing and page_id and norm_sales:
-            existing = (
-                session.query(OfferRow)
-                .filter(OfferRow.page_id == page_id, OfferRow.normalized_sales_url == norm_sales)
-                .first()
-            )
+        # Uma ficha por página do anunciante: o volume de anúncios é medido na página inteira, e o
+        # link principal muda com o tempo (antes isso criava ficha duplicada e congelava o histórico).
+        existing = find_offer(session, page_id, okey)
 
         prev_snaps: list[OfferSnapshotRow] = []
         if existing:
@@ -464,9 +474,12 @@ class OfferRadarWorker:
                         logger.info("[Monitoramento 3-5d] Reauditando %s (%s)...", m_offer.advertiser_name, m_offer.page_id)
                         audit = await collector.audit_advertiser_page(m_offer.page_id, m_offer.advertiser_name)
                         if not audit:
+                            # Vai para o fim da fila, para não travar as vagas de monitoramento.
+                            m_offer.last_checked_at = iso_now()
+                            session.commit()
                             continue
                         audited_page_ids.add(m_offer.page_id)
-                        lp_url = audit.get("sales_page_url") or m_offer.sales_page_url or ""
+                        lp_url = m_offer.sales_page_url or audit.get("sales_page_url") or ""
                         lp_info = await inspect_landing_page(lp_url, collector.context)
                         self._upsert_and_notify(
                             session,
