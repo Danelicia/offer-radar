@@ -103,7 +103,8 @@ def score_and_classify_offer(
     elif 10 <= active_ads <= 14:
         s_ads = 18
     elif 41 <= active_ads <= 79:
-        s_ads = 15
+        # Passou da zona ouro porque está crescendo: não perde pontos por escalar.
+        s_ads = 25 if first_ads_count is not None and active_ads > first_ads_count else 15
     elif 3 <= active_ads <= 9:
         s_ads = 10
     elif active_ads >= 80:
