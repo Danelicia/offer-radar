@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -52,6 +53,15 @@ def is_scaling(session, offer) -> bool:
     first, last, peak = series[0], series[-1], max(series)
     return last > first and last >= 0.9 * peak
 
+
+
+def apply_ai_memory(data: dict[str, Any], note: str | None) -> None:
+    """A IA revisa cada oferta uma vez só; o veredito guardado vale em todas as reauditorias."""
+    note = note or ""
+    if "expert_real=True (alta); rosto_visivel=True" in note:
+        data["has_real_expert_face"] = True
+    if re.search(r"expert_real=\w+ \(alta\);[^|]*infoproduto=False", note):
+        data["funnel_type"] = "physical"
 
 
 def find_offer(session, page_id: str | None, offer_key: str):
@@ -201,6 +211,8 @@ class OfferRadarWorker:
         }
 
         # Períodos de 24h já observados (o atual incluso): 1 = primeiro dia, 4 = completou 3 dias.
+        if existing:
+            apply_ai_memory(merged_data, existing.risks_note)
         first_at = prev_snaps[0].captured_at if prev_snaps else iso_now()
         days_completed = day_index(first_at, iso_now())
         day_keys = {day_index(first_at, s.captured_at) for s in prev_snaps} | {days_completed}
