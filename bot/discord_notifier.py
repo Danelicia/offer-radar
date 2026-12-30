@@ -8,6 +8,7 @@ from typing import Any
 
 import requests
 
+from bot.badge import fix_text, niche_name, render_badge, tier_for
 from bot.config import BASE_DIR, Settings, ad_library_keyword_url, iso_now
 from bot.db import OfferRow, OfferSnapshotRow
 
@@ -66,7 +67,25 @@ class DiscordNotifier:
     def has_validadas_target(self) -> bool:
         return bool(self.s.discord_webhook_validadas or (self.s.discord_bot_token and self.s.discord_channel_validadas_id))
 
-    def _post_payload(self, channel_kind: str, payload: dict[str, Any]) -> bool:
+    def _post_offer(self, channel_kind: str, offer: OfferRow, tags: str, embed: dict[str, Any]) -> bool:
+        """Selo com nota e nicho em cima, detalhes embaixo, os dois na cor da nota."""
+        niche = niche_name(offer)
+        _, label, color, _, dot = tier_for(offer.score_total)
+        embed["color"] = color
+        payload: dict[str, Any] = {
+            "username": "Offer Radar 24/7",
+            "content": f"{dot} **{offer.score_total}/100 • {label} • {niche.upper()}**\n{tags}",
+            "embeds": [embed],
+        }
+        image = None
+        try:
+            image = render_badge(offer.score_total, niche)
+            payload["embeds"] = [{"color": color, "image": {"url": "attachment://selo.png"}}, embed]
+        except Exception as exc:  # sem o selo a oferta ainda precisa chegar
+            logger.warning("Não foi possível gerar o selo da nota: %s", exc)
+        return self._post_payload(channel_kind, payload, image)
+
+    def _post_payload(self, channel_kind: str, payload: dict[str, Any], image: bytes | None = None) -> bool:
         # Grava sempre no outbox local para auditoria/histórico
         OUTBOX_LOG.parent.mkdir(parents=True, exist_ok=True)
         with OUTBOX_LOG.open("a", encoding="utf-8") as f:
@@ -96,7 +115,16 @@ class DiscordNotifier:
 
         for attempt in range(3):
             try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=15)
+                if image:
+                    resp = requests.post(
+                        url,
+                        headers={k: v for k, v in headers.items() if k != "Content-Type"},
+                        data={"payload_json": json.dumps(payload)},
+                        files={"files[0]": ("selo.png", image, "image/png")},
+                        timeout=30,
+                    )
+                else:
+                    resp = requests.post(url, headers=headers, json=payload, timeout=15)
                 if resp.status_code in (200, 201, 204):
                     return True
                 if resp.status_code == 429:
@@ -131,22 +159,19 @@ class DiscordNotifier:
             flags.append("💬 Depoimentos")
 
         if offer.category == "Saturada":
-            color = 0xE67E22
             title_prefix = "⚠️ Oferta Hiper-Escalada / Veterana"
             status_note = f"Score: **{offer.score_total}/100** | Status: **{offer.category}** *(usar p/ pivotar Subnicho 4º–6º)*"
         else:
-            color = 0xF1C40F if offer.score_total >= 65 else 0x3498DB
             title_prefix = "🔎 Oferta Encontrada"
             status_note = f"Score: **{offer.score_total}/100** | Status: **{offer.category}** *(monitoramento 3–5 dias iniciado)*"
 
         embed = {
-            "title": _clip(f"{title_prefix} — {offer.offer_name}", 250),
+            "title": _clip(f"{title_prefix} — {fix_text(offer.offer_name)}", 250),
             "description": links_block,
-            "color": color,
             "fields": [
                 {
                     "name": "🎯 Nicho & Busca",
-                    "value": _clip(f"**{offer.niche}**\nTermo: `{offer.discovered_keyword or '-'}`", 1020),
+                    "value": _clip(f"**{niche_name(offer)}**\nTermo: `{offer.discovered_keyword or '-'}`", 1020),
                     "inline": True,
                 },
                 {
@@ -183,8 +208,7 @@ class DiscordNotifier:
         }
         tags = niche_tags(offer)
         embed["description"] = _clip(f"🏷️ {tags}\n" + embed["description"], 3900)
-        payload = {"username": "Offer Radar 24/7", "content": tags, "embeds": [embed]}
-        return self._post_payload("encontradas", payload)
+        return self._post_offer("encontradas", offer, tags, embed)
 
     def send_oferta_validada(self, offer: OfferRow, snapshots: list[OfferSnapshotRow]) -> bool:
         niche_url = offer.niche_library_url or ad_library_keyword_url(offer.discovered_keyword or offer.niche)
@@ -216,17 +240,15 @@ class DiscordNotifier:
         if offer.sample_copy:
             copy_preview += _clip(offer.sample_copy, 360)
 
-        color = 0x2ECC71 if offer.category == "Recomendada para teste" else 0x9B59B6
         badge = "🏆 RECOMENDADA PARA TESTE" if offer.category == "Recomendada para teste" else "🔥 COM INDÍCIOS DE ESCALA"
 
         embed = {
-            "title": _clip(f"{badge} ({offer.score_total}/100) — {offer.offer_name}", 250),
+            "title": _clip(f"{badge} ({offer.score_total}/100) — {fix_text(offer.offer_name)}", 250),
             "description": links_block,
-            "color": color,
             "fields": [
                 {
                     "name": "🎯 Nicho & Anunciante",
-                    "value": _clip(f"**{offer.niche}**\nPágina: `{offer.advertiser_name}` (`{offer.page_id or '-'}`)", 1020),
+                    "value": _clip(f"**{niche_name(offer)}**\nPágina: `{offer.advertiser_name}` (`{offer.page_id or '-'}`)", 1020),
                     "inline": True,
                 },
                 {
@@ -268,8 +290,7 @@ class DiscordNotifier:
         }
         tags = niche_tags(offer)
         embed["description"] = _clip(f"🏷️ {tags}\n" + embed["description"], 3900)
-        payload = {"username": "Offer Radar 24/7", "content": tags, "embeds": [embed]}
-        return self._post_payload("validadas", payload)
+        return self._post_offer("validadas", offer, tags, embed)
 
     def send_cycle_status(self, new_offers: int, monitored: int, best: OfferRow | None, min_score: int) -> bool:
         """Embed curto quando o ciclo não encontrou nada acima do corte: mostra que o radar está vivo."""
@@ -288,7 +309,7 @@ class DiscordNotifier:
         embed = {
             "title": "🟢 Radar rodou",
             "description": f"Nenhuma oferta nova com nota {min_score}+ neste ciclo.",
-            "color": 0x2ECC71,
+            "color": 0x4F545C,
             "fields": fields,
             "timestamp": iso_now(),
         }
@@ -300,8 +321,8 @@ class DiscordNotifier:
             lp = f"[Site]({o.sales_page_url})" if o.sales_page_url else "s/ link"
             meta = f"[Meta Ads]({o.ad_library_url})"
             lines.append(
-                f"**{idx}. {o.offer_name}** — `{o.score_total}/100` (*{o.category}*)\n"
-                f"   └ `{o.niche}` • **{o.active_ads_count} ads** ({o.days_running}d) • {o.price_display or '-'} • {meta} | {lp}"
+                f"{tier_for(o.score_total)[4]} **{idx}. {fix_text(o.offer_name)}** — `{o.score_total}/100` (*{o.category}*)\n"
+                f"   └ `{niche_name(o)}` • **{o.active_ads_count} ads** ({o.days_running}d) • {o.price_display or '-'} • {meta} | {lp}"
             )
         body = "\n".join(lines) if lines else "Nenhuma oferta ativa acima da linha de corte hoje."
 
