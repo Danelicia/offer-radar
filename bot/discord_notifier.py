@@ -68,7 +68,7 @@ class DiscordNotifier:
         return bool(self.s.discord_webhook_validadas or (self.s.discord_bot_token and self.s.discord_channel_validadas_id))
 
     def _post_offer(self, channel_kind: str, offer: OfferRow, tags: str, embed: dict[str, Any]) -> bool:
-        """Selo com nota e nicho em cima, detalhes embaixo, os dois na cor da nota."""
+        """Detalhes na cor da nota e, no fim da mesma embed, o selo com nota e nicho."""
         niche = niche_name(offer)
         _, label, color, _, dot = tier_for(offer.score_total)
         embed["color"] = color
@@ -80,7 +80,7 @@ class DiscordNotifier:
         image = None
         try:
             image = render_badge(offer.score_total, niche)
-            payload["embeds"] = [{"color": color, "image": {"url": "attachment://selo.png"}}, embed]
+            embed["image"] = {"url": "attachment://selo.png"}
         except Exception as exc:  # sem o selo a oferta ainda precisa chegar
             logger.warning("Não foi possível gerar o selo da nota: %s", exc)
         return self._post_payload(channel_kind, payload, image)
